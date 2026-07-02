@@ -7,6 +7,7 @@ struct text_line {
   CTLineRef line;
   CGFloat ascent;
   CGFloat descent;
+  CGFloat advance;
 };
 
 struct text {

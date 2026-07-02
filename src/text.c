@@ -69,10 +69,16 @@ static void text_prepare_line(struct text* text) {
 
   text->line.line = CTLineCreateWithAttributedString(attr_string);
 
-  CTLineGetTypographicBounds(text->line.line,
-                             &text->line.ascent,
-                             &text->line.descent,
-                             NULL                );
+  // Keep the typographic (advance) width in addition to the ascent/descent.
+  // The glyph-path (ink) bounds captured below are correct for hugging the
+  // background/highlight box, but using them to position right/center-aligned
+  // text makes equal-advance strings (e.g. tabular figures "25%" vs "31%")
+  // wobble by their ink differences. text_calculate_bounds() uses this advance
+  // for alignment instead.
+  text->line.advance = CTLineGetTypographicBounds(text->line.line,
+                                                  &text->line.ascent,
+                                                  &text->line.descent,
+                                                  NULL                );
 
   text->bounds = CTLineGetBoundsWithOptions(text->line.line,
                                             kCTLineBoundsUseGlyphPathBounds);
@@ -240,12 +246,16 @@ void text_destroy(struct text* text) {
 }
 
 void text_calculate_bounds(struct text* text, uint32_t x, uint32_t y) {
+  // Align by the typographic advance width, not the ink width used elsewhere:
+  // the pen advance is what keeps equal-advance strings (e.g. tabular figures)
+  // pinned to the same spot. Mirrors text_get_length()'s padding contribution.
+  int aligned_len = (int)(text->line.advance + 0.5)
+                    + text->padding_left + text->padding_right;
+
   if (text->align == POSITION_CENTER && text->has_const_width)
-    text->bounds.origin.x = (int)x + ((int)text->custom_width
-                                 - (int)text_get_length(text, true)) / 2;
+    text->bounds.origin.x = (int)x + ((int)text->custom_width - aligned_len) / 2;
   else if (text->align == POSITION_RIGHT && text->has_const_width)
-    text->bounds.origin.x = (int)x + (int)text->custom_width
-                            - (int)text_get_length(text, true);
+    text->bounds.origin.x = (int)x + (int)text->custom_width - aligned_len;
   else
     text->bounds.origin.x = x;
 
